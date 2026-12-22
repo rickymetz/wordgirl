@@ -1,5 +1,5 @@
 import "@fontsource/rubik-mono-one/latin-400.css";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -27,6 +27,7 @@ import { DailyOutro } from "../../../components/game/DailyOutro";
 import { GameToast, useToast } from "../../../components/game/GameToast";
 import { TutorialBanner } from "../../../components/game/TutorialBanner";
 import { TutorialDone } from "../../../components/game/TutorialDone";
+import { UndoToast } from "../../../components/game/UndoToast";
 import { trackCoach, trackHint } from "../../../lib/analytics";
 import { formatDateKey, formatDuration, formatShareDate, localDateKey } from "../../../lib/date";
 import { pressHandlers } from "../../../lib/pressHandlers";
@@ -63,9 +64,6 @@ import { Board } from "./Board";
 import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
 
 export const GAME_NAME = "Sixfold";
-
-/** How long a cleared board can be brought back. */
-const UNDO_MS = 5000;
 
 /** The streak `DailyOutro` shows — this game's own, read at the finish. */
 const outroStreak = async (today: string) =>
@@ -143,13 +141,6 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     void isDaySolved(localDateKey()).then(setDailySolved);
   }, [mode.kind]);
   const [hintAskOpen, setHintAskOpen] = useState(false);
-  // The clear's undo offer runs out; typing withdraws it sooner.
-  const canUndoClear = state.beforeClear !== null;
-  useEffect(() => {
-    if (!canUndoClear) return;
-    const timer = setTimeout(() => dispatch({ type: "expireUndo" }), UNDO_MS);
-    return () => clearTimeout(timer);
-  }, [canUndoClear, dispatch]);
 
   // Only the PLAYER's letters carry the repeat mark: a given is never the
   // mistake, even when it is one half of the clash.
@@ -221,11 +212,6 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   const modalOpen = coachOpen || replayOpen || hintAskOpen;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (canUndoClear && !modalOpen && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        dispatch({ type: "undoClear" });
-        return;
-      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"]')) return;
@@ -258,7 +244,7 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalOpen, canUndoClear, dispatch]);
+  }, [modalOpen, dispatch]);
 
   // Feedback: the toast shows what needs eyes; the live region narrates
   // every write, since a tap on a letter key never moves focus.
@@ -288,11 +274,8 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
         setNarration(`Cleared ${where(f.cell)}.`);
         break;
       case "boardCleared":
-        setNarration("Your letters are cleared. Undo is above the clue for five seconds.");
-        refocusBoard();
-        break;
       case "clearUndone":
-        setNarration("Your letters are back.");
+        // UndoToast narrates both.
         refocusBoard();
         break;
       case "hint":
@@ -405,41 +388,13 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
         </span>
       </header>
 
-      {/* Over the title, just under Clear: it takes taps, so unlike the
-          feedback toast it must stay off the letter keys. */}
-      <div className="relative z-20 h-0">
-        <AnimatePresence>
-          {canUndoClear && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="absolute top-0 right-0 flex w-max max-w-full items-center rounded-xl bg-ink pl-4 text-sm font-bold text-surface"
-            >
-              {/* The time left, along the top edge. Its own clipping layer,
-                  so the pill's corners round it without cutting off the
-                  Undo button's focus ring. The accent mixed toward the page
-                  color stands off both the pill and the page, where the
-                  page color alone read as a notch cut out of the pill. */}
-              <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
-                <span
-                  className="countdown-line absolute inset-x-0 top-0 h-[3px] bg-[color-mix(in_oklab,var(--color-accent)_65%,var(--color-surface))]"
-                  style={{ "--countdown": `${UNDO_MS}ms` } as CSSProperties}
-                />
-              </span>
-              Letters cleared
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => dispatch({ type: "undoClear" })}
-                className="min-h-11 px-4 underline underline-offset-4 touch-manipulation select-none active:scale-95"
-              >
-                Undo
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <UndoToast
+        active={state.beforeClear !== null}
+        label="Letters cleared"
+        restored="Your letters are back."
+        onUndo={() => dispatch({ type: "undoClear" })}
+        onExpire={() => dispatch({ type: "expireUndo" })}
+      />
 
       {/* The title row gives way first on a short screen: the tutorial
           banner already says where you are, and on the smallest phones a

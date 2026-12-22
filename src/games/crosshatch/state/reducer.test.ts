@@ -96,6 +96,24 @@ describe("cursor and typing", () => {
     expect(s.grid).toEqual({});
     expect(letterAt(s, 1, 0)).toBe("b");
   });
+
+  it("undoClear brings the letters and cursor back, once", () => {
+    const typed = play(initialState(puzzle), ...type("ad"));
+    // A second clear, of an empty grid, must not lose the first one's offer.
+    const s = play(typed, { type: "clearEntry" }, { type: "clearEntry" }, { type: "undoClear" });
+    expect(s.grid).toEqual(typed.grid);
+    expect(s.cursor).toEqual(typed.cursor);
+    expect(play(s, { type: "undoClear" })).toBe(s);
+  });
+
+  it("the next letter or the timeout withdraws the undo; a hint doesn't", () => {
+    const cleared = play(initialState(puzzle), ...type("ad"), { type: "clearEntry" });
+    expect(play(cleared, { type: "revealHint", letterIndex: 0 }).beforeClear).not.toBeNull();
+    for (const s of [play(cleared, ...type("b")), play(cleared, { type: "expireUndo" })]) {
+      expect(s.beforeClear).toBeNull();
+      expect(play(s, { type: "undoClear" })).toBe(s);
+    }
+  });
 });
 
 describe("submit", () => {

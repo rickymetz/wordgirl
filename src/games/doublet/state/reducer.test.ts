@@ -216,6 +216,47 @@ describe("action counters", () => {
     expect(s.removals).toBe(3);
   });
 
+  describe("undoing a clear", () => {
+    const put = (s: ReturnType<typeof initialState>, dominoId: number, col: number) =>
+      gameReducer(s, {
+        type: "placeDomino",
+        cell: { row: 0, col },
+        dict,
+        dominoId,
+        orientation: 1,
+      });
+    // Both vertical: rows read AO / TN, so the board is full and flagged.
+    const laid = () => put(put(initialState(puzzle), 0, 0), 1, 1);
+    const cleared = () => gameReducer(laid(), { type: "clearBoard" });
+
+    it("brings back every domino, its marks and the take-back count", () => {
+      const before = laid();
+      expect(before.invalidSlots.length).toBeGreaterThan(0);
+      const s = gameReducer(cleared(), { type: "undoClear" });
+      // moveSeq 0 is what keeps the old flags from toasting as new.
+      expect(s).toEqual({ ...before, moveSeq: 0 });
+      expect(gameReducer(s, { type: "undoClear" })).toBe(s);
+    });
+
+    it("survives picking and turning a tray piece, or a second clear", () => {
+      let s = gameReducer(cleared(), { type: "selectDomino", dominoId: 1 });
+      s = gameReducer(s, { type: "rotateDomino" });
+      s = gameReducer(s, { type: "clearBoard" });
+      expect(gameReducer(s, { type: "undoClear" }).placed).toEqual(laid().placed);
+    });
+
+    it("is withdrawn by the next domino, a hint or the timeout", () => {
+      for (const s of [
+        put(cleared(), 0, 0),
+        gameReducer(cleared(), { type: "revealHint", dict }),
+        gameReducer(cleared(), { type: "expireUndo" }),
+      ]) {
+        expect(s.beforeClear).toBeNull();
+        expect(gameReducer(s, { type: "undoClear" })).toBe(s);
+      }
+    });
+  });
+
   it("counts each full-but-wrong board exactly once per filling", () => {
     // Both dominoes vertical: rows read AO / TN — full grid, no words.
     let s = initialState(puzzle);

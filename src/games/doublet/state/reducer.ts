@@ -14,6 +14,19 @@ export interface GameState {
   currentOrientation: Orientation;
   solved: boolean;
   grid: Map<string, string>;
+  /** What `clearBoard` wiped, while that can still be undone. Dropped by
+   *  the next change to the board, so an undo never overwrites newer
+   *  work. Session-only; never persisted. */
+  beforeClear: Pick<
+    GameState,
+    | "placed"
+    | "grid"
+    | "selectedDominoId"
+    | "currentOrientation"
+    | "invalidSlots"
+    | "validSlots"
+    | "removals"
+  > | null;
   /**
    * Verdicts on the slots that are FULLY covered right now, updated on
    * every placement rather than only when the last domino lands. A slot
@@ -22,8 +35,8 @@ export interface GameState {
   invalidSlots: number[];
   validSlots: number[];
   /**
-   * Bumped by every board change the PLAYER makes; hydrate leaves it at
-   * zero. Restoring a half-finished day re-flags whatever was wrong on
+   * Bumped by every board change the PLAYER makes; hydrate and undoClear
+   * leave it at zero. Restoring a half-finished day re-flags whatever was wrong on
    * it, and the screen uses this to tell that from a word just laid —
    * one deserves a toast, the other is old news the tinting already
    * says. Session-only; never persisted.
@@ -49,6 +62,10 @@ export type GameAction =
   | { type: "removeDomino"; dominoId: number; dict: Dictionary }
   | { type: "rotatePlaced"; dominoId: number; dict: Dictionary }
   | { type: "clearBoard" }
+  /** Bring back what the clear wiped, while `beforeClear` holds it. */
+  | { type: "undoClear" }
+  /** The undo offer timed out. */
+  | { type: "expireUndo" }
   | { type: "revealHint"; dict: Dictionary }
   | {
       type: "hydrate";
@@ -70,6 +87,7 @@ export function initialState(puzzle: DoubletPuzzle): GameState {
     currentOrientation: 0,
     solved: false,
     grid: new Map(),
+    beforeClear: null,
     invalidSlots: [],
     validSlots: [],
     moveSeq: 0,
@@ -303,6 +321,7 @@ export function gameReducer(
         grid: newGrid,
         selectedDominoId: nextUnplaced,
         currentOrientation: 0,
+        beforeClear: null,
         solved,
         invalidSlots,
         validSlots,
@@ -397,9 +416,28 @@ export function gameReducer(
     }
 
     case "clearBoard": {
-      if (state.solved) return state;
+      // Nothing to take back: leave any live undo offer alone.
+      if (state.solved || state.placed.length === 0) return state;
+      const {
+        placed,
+        grid,
+        selectedDominoId,
+        currentOrientation,
+        invalidSlots,
+        validSlots,
+        removals,
+      } = state;
       return {
         ...state,
+        beforeClear: {
+          placed,
+          grid,
+          selectedDominoId,
+          currentOrientation,
+          invalidSlots,
+          validSlots,
+          removals,
+        },
         placed: [],
         grid: new Map(),
         selectedDominoId: null,
@@ -413,6 +451,17 @@ export function gameReducer(
         removals: state.removals + state.placed.length,
       };
     }
+
+    case "undoClear": {
+      if (state.beforeClear === null) return state;
+      // The take-backs the clear counted are undone with it. moveSeq goes
+      // to zero as on hydrate: a word that was already flagged comes back
+      // tinted, without a toast calling it out as new.
+      return { ...state, ...state.beforeClear, beforeClear: null, moveSeq: 0 };
+    }
+
+    case "expireUndo":
+      return state.beforeClear === null ? state : { ...state, beforeClear: null };
 
     case "revealHint": {
       const hint = nextHint(state);
@@ -442,6 +491,7 @@ export function gameReducer(
         grid: newGrid,
         selectedDominoId: nextUnplaced,
         currentOrientation: 0,
+        beforeClear: null,
         solved,
         invalidSlots,
         validSlots,
@@ -464,6 +514,7 @@ export function gameReducer(
         ...state,
         placed: action.placed,
         grid: newGrid,
+        beforeClear: null,
         solved: action.solved,
         invalidSlots,
         validSlots,

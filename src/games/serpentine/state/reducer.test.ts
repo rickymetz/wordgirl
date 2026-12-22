@@ -108,6 +108,43 @@ describe("Serpentine reducer", () => {
     expect(s.claimed.size).toBe(1);
   });
 
+  describe("undoing a clear", () => {
+    const drawn = () =>
+      [
+        { row: 0, col: 1 },
+        { row: 1, col: 1 },
+      ].reduce((s, c) => gameReducer(s, { type: "tapCell", ...c }), init());
+    const cleared = () => gameReducer(drawn(), { type: "clearSnake" });
+
+    it.each(["undoClear", "undo"] as const)("%s brings the whole snake back", (type) => {
+      const s = gameReducer(cleared(), { type });
+      expect(s.cells).toEqual(drawn().cells);
+      expect(s.claimed).toEqual(drawn().claimed);
+      expect(s.beforeClear).toBeNull();
+    });
+
+    it("survives a second clear and a tap on the given letter", () => {
+      let s = gameReducer(cleared(), { type: "clearSnake" });
+      s = gameReducer(s, { type: "tapCell", row: 0, col: 0 });
+      expect(s.cells).toHaveLength(1);
+      expect(gameReducer(s, { type: "undoClear" }).cells).toEqual(drawn().cells);
+    });
+
+    it("is a new offer each time the same snake is cleared", () => {
+      const first = cleared();
+      const again = gameReducer(gameReducer(first, { type: "undo" }), { type: "clearSnake" });
+      expect(again.beforeClear).toEqual(first.beforeClear);
+      expect(again.beforeClear).not.toBe(first.beforeClear);
+    });
+
+    it("is withdrawn by the next step, which Undo then takes back instead", () => {
+      const s = gameReducer(cleared(), { type: "tapCell", row: 0, col: 1 });
+      expect(s.beforeClear).toBeNull();
+      expect(gameReducer(s, { type: "undoClear" })).toBe(s);
+      expect(gameReducer(s, { type: "undo" }).cells).toEqual([path[0]]);
+    });
+  });
+
   it("solves when path matches solution", () => {
     let s = init();
     for (const cell of path.slice(1)) {

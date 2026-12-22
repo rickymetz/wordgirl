@@ -32,6 +32,7 @@ import { CoachSheet, Key } from "../../../components/CoachSheet";
 import { TutorialPrompt } from "../../../components/TutorialPrompt";
 import { TutorialBanner, TUTORIAL_BANNER_H } from "../../../components/game/TutorialBanner";
 import { TutorialDone } from "../../../components/game/TutorialDone";
+import { UndoToast } from "../../../components/game/UndoToast";
 import { useTutorialProgress } from "../../../lib/tutorial/useTutorialProgress";
 import { tutorialStepIndex } from "../engine/tutorial";
 import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
@@ -367,6 +368,15 @@ export function GameScreen({
       }
     }
     if (state.grid !== prev.grid) {
+      // UndoToast narrates a clear and its undo; naming one letter of
+      // either would talk over it.
+      const cleared = state.beforeClear !== null && Object.keys(prev.grid).length > 0;
+      const undone =
+        Object.keys(prev.grid).length === 0 && Object.keys(state.grid).length > 1;
+      if (cleared || undone) {
+        setPlayAnnounce("");
+        return;
+      }
       const keys = new Set([
         ...Object.keys(state.grid),
         ...Object.keys(prev.grid),
@@ -378,8 +388,7 @@ export function GameScreen({
         }
       }
       const removed = Object.keys(prev.grid).filter((k) => !state.grid[k]);
-      if (removed.length > 1) setPlayAnnounce("Grid cleared.");
-      else if (removed.length === 1)
+      if (removed.length === 1)
         setPlayAnnounce(`Deleted ${prev.grid[removed[0]].toUpperCase()}.`);
       return;
     }
@@ -518,6 +527,14 @@ export function GameScreen({
           </button>
         </span>
       </header>
+
+      <UndoToast
+        active={state.beforeClear !== null && !state.solved}
+        label="Grid cleared"
+        restored="Your letters are back."
+        onUndo={() => dispatch({ type: "undoClear" })}
+        onExpire={() => dispatch({ type: "expireUndo" })}
+      />
 
       {/* The pill row belongs to the title, so it closes up under it —
           which also buys back the height the row costs. */}

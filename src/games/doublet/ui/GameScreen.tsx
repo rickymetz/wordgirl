@@ -31,6 +31,7 @@ import { useStorageBroken } from "../../../lib/useStorageBroken";
 import { TutorialPrompt } from "../../../components/TutorialPrompt";
 import { TutorialBanner, TUTORIAL_BANNER_H } from "../../../components/game/TutorialBanner";
 import { TutorialDone } from "../../../components/game/TutorialDone";
+import { UndoToast } from "../../../components/game/UndoToast";
 import { useTutorialProgress } from "../../../lib/tutorial/useTutorialProgress";
 import { tutorialStepIndex } from "../engine/tutorial";
 import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
@@ -452,6 +453,14 @@ export function GameScreen({
           </button>
         </span>
       </header>
+
+      <UndoToast
+        active={state.beforeClear !== null}
+        label="Board cleared"
+        restored="Your dominoes are back."
+        onUndo={() => dispatch({ type: "undoClear" })}
+        onExpire={() => dispatch({ type: "expireUndo" })}
+      />
 
       {/* Title + difficulty */}
       <div className="flex items-baseline gap-2.5 pb-3">

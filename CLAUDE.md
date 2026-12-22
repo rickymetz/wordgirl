@@ -25,6 +25,15 @@ sibling game a SECOND time, extract it into the kit instead of pasting.
 - `GameToast` + `useToast()` — the floating feedback pill over a
   board (`mode="wait"`, positioned via className) and its state/timer.
   Mirror `toast?.text` into an `aria-live` region for narration.
+- `UndoToast` — "Letters cleared · Undo" for 5 seconds after a game's
+  Clear, in place of a confirmation: Clear acts at once. Mount it right
+  after `<header>` (it takes taps, so it stays off the board and the keys).
+  The reducer owns the offer: the clear saves what it wiped in
+  `beforeClear`, ANY later change to the board nulls it, and `undoClear` /
+  `expireUndo` spend it. List `expireUndo` as programmatic in
+  `useClockedDispatch`. Doublet, Serpentine, Crosshatch and Sixfold use it.
+  Serpentine has its own Undo button, which takes back a clear with no time
+  limit: there only the toast expires, not `beforeClear`.
 
 **Results & sharing**
 - `ShareButton` (`components/`) + `useShare()` (`lib/share.ts`) — the
