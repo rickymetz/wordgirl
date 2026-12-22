@@ -45,7 +45,7 @@ export function isPersisted(mode: GameMode): boolean {
 }
 
 /** Actions that change the board itself (not selection or mode). */
-const EDITS: ReadonlySet<Action["type"]> = new Set(["pressLetter", "erase", "clearBoard", "revealHint"]);
+const EDITS: ReadonlySet<Action["type"]> = new Set(["pressLetter", "erase", "clearBoard", "undoClear", "revealHint"]);
 
 export function useSixfoldGame(mode: GameMode) {
   // The dateKey is FROZEN per mount (pages key the component by date
@@ -104,7 +104,7 @@ export function useSixfoldGame(mode: GameMode) {
 
   // The player's actions start the clock and stamp its solve time at
   // the input itself; the internal hydrate dispatch bypasses the wrapper.
-  const playerDispatch = useClockedDispatch(dispatch, clock.input);
+  const playerDispatch = useClockedDispatch(dispatch, clock.input, ["hydrate", "expireUndo"]);
 
   // An old-dictionary save is on disk for this date: hold off writing
   // until real progress, so stray taps can't wipe the historical record.

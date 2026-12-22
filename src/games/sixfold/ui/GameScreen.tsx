@@ -64,6 +64,9 @@ import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
 
 export const GAME_NAME = "Sixfold";
 
+/** How long a cleared board can be brought back. */
+const UNDO_MS = 5000;
+
 /** The streak `DailyOutro` shows — this game's own, read at the finish. */
 const outroStreak = async (today: string) =>
   displayStreak(await loadStats(), today);
@@ -140,7 +143,13 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     void isDaySolved(localDateKey()).then(setDailySolved);
   }, [mode.kind]);
   const [hintAskOpen, setHintAskOpen] = useState(false);
-  const [clearAskOpen, setClearAskOpen] = useState(false);
+  // The clear's undo offer runs out; typing withdraws it sooner.
+  const canUndoClear = state.beforeClear !== null;
+  useEffect(() => {
+    if (!canUndoClear) return;
+    const timer = setTimeout(() => dispatch({ type: "expireUndo" }), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [canUndoClear, dispatch]);
 
   // Only the PLAYER's letters carry the repeat mark: a given is never the
   // mistake, even when it is one half of the clash.
@@ -209,9 +218,14 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   // Physical keyboard. The grid handles its own arrows (focus moves with
   // them); letters and Backspace work from anywhere except another
   // control, which keeps its own keys.
-  const modalOpen = coachOpen || replayOpen || hintAskOpen || clearAskOpen;
+  const modalOpen = coachOpen || replayOpen || hintAskOpen;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (canUndoClear && !modalOpen && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        dispatch({ type: "undoClear" });
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"]')) return;
@@ -244,14 +258,14 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalOpen, dispatch]);
+  }, [modalOpen, canUndoClear, dispatch]);
 
   // Feedback: the toast shows what needs eyes; the live region narrates
   // every write, since a tap on a letter key never moves focus.
   const { toast, show } = useToast();
   const [narration, setNarration] = useState("");
-  // Back to the board after a dialog, which hands focus to the button that
-  // opened it, where letters and arrows do nothing. Keyboard only.
+  // Back to the board after a hint, a clear or its undo, which leave focus
+  // on a button (or on one that just went away), where letters and arrows do nothing. Keyboard only.
   const refocusBoard = () => {
     if (!keyboardRef.current) return;
     // With nothing selected, the grid itself takes focus: focusing a cell
@@ -274,7 +288,11 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
         setNarration(`Cleared ${where(f.cell)}.`);
         break;
       case "boardCleared":
-        setNarration("Your letters are cleared.");
+        setNarration("Your letters are cleared. Undo is above the clue for five seconds.");
+        refocusBoard();
+        break;
+      case "clearUndone":
+        setNarration("Your letters are back.");
         refocusBoard();
         break;
       case "hint":
@@ -353,7 +371,7 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
                 hasTyped(state) ? "" : "invisible"
               }`}
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => setClearAskOpen(true)}
+              onClick={() => dispatch({ type: "clearBoard" })}
             >
               <RotateCcw aria-hidden className="h-3.5 w-3.5" />
               {/* Icon only where the header can't hold the word: a 320px
@@ -386,6 +404,31 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
           </button>
         </span>
       </header>
+
+      {/* Over the title, just under Clear: it takes taps, so unlike the
+          feedback toast it must stay off the letter keys. */}
+      <div className="relative z-20 h-0">
+        <AnimatePresence>
+          {canUndoClear && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="absolute top-0 right-0 flex w-max max-w-full items-center rounded-xl bg-ink pl-4 text-sm font-bold text-surface"
+            >
+              Letters cleared
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => dispatch({ type: "undoClear" })}
+                className="min-h-11 px-4 underline underline-offset-4 touch-manipulation select-none active:scale-95"
+              >
+                Undo
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* The title row gives way first on a short screen: the tutorial
           banner already says where you are, and on the smallest phones a
@@ -642,43 +685,6 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
               <button
                 type="button"
                 onClick={() => setHintAskOpen(false)}
-                className="rounded-full border border-line py-2.5 font-semibold active:scale-95"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </ModalDialog>
-      )}
-
-      {/* Asks first: there is no undo, and a stray tap would cost the
-          whole solve. */}
-      {clearAskOpen && (
-        <ModalDialog labelledBy="clear-dialog-title" onClose={() => setClearAskOpen(false)} className="text-center">
-          <div>
-            <h2 id="clear-dialog-title" className="text-lg font-bold">
-              Clear your letters?
-            </h2>
-            <p className="mt-2 text-sm text-ink-soft">
-              Every letter you typed is removed.{" "}
-              {state.revealed.length > 0 ? "Given and hint letters stay" : "Given letters stay"}, and
-              the clock keeps going.
-            </p>
-            <div className="mt-5 flex flex-col gap-2">
-              <button
-                type="button"
-                data-autofocus
-                onClick={() => {
-                  setClearAskOpen(false);
-                  dispatch({ type: "clearBoard" });
-                }}
-                className="rounded-full bg-accent py-2.5 font-semibold text-surface active:scale-95"
-              >
-                Clear letters
-              </button>
-              <button
-                type="button"
-                onClick={() => setClearAskOpen(false)}
                 className="rounded-full border border-line py-2.5 font-semibold active:scale-95"
               >
                 Cancel

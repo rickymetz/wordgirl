@@ -109,6 +109,36 @@ describe("clearing the board", () => {
     expect(s.feedback).toMatchObject({ type: "boardCleared" });
   });
 
+  const typedOne = () =>
+    run([
+      { type: "select", cell: FIRST },
+      { type: "pressLetter", letter: "s" },
+    ]);
+
+  it("undo brings the letters back, once", () => {
+    const typed = typedOne();
+    const s = run([{ type: "clearBoard" }, { type: "undoClear" }], typed);
+    expect(s.entries).toBe(typed.entries);
+    expect(s.conflicts).toBe(typed.conflicts);
+    expect(s.feedback).toMatchObject({ type: "clearUndone" });
+    expect(run([{ type: "undoClear" }], s)).toBe(s);
+  });
+
+  it("undo survives moving around, but not a new letter, a hint or the timeout", () => {
+    const cleared = run([{ type: "clearBoard" }], typedOne());
+    expect(run([{ type: "tapCell", cell: blanks[1] }], cleared).beforeClear).not.toBeNull();
+    const changes: Action[] = [
+      { type: "pressLetter", letter: "e" },
+      { type: "revealHint" },
+      { type: "expireUndo" },
+    ];
+    for (const change of changes) {
+      const after = run([change], cleared);
+      expect(after.beforeClear, change.type).toBeNull();
+      expect(run([{ type: "undoClear" }], after)).toBe(after);
+    }
+  });
+
   it("does nothing when the player has typed nothing", () => {
     const hinted = run([{ type: "revealHint" }]);
     expect(run([{ type: "clearBoard" }], hinted)).toBe(hinted);

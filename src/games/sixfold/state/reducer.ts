@@ -11,6 +11,7 @@ export type Feedback =
   | { type: "cleared"; cell: number; nonce: number }
   /** Every letter the player typed, gone at once. */
   | { type: "boardCleared"; nonce: number }
+  | { type: "clearUndone"; nonce: number }
   | { type: "hint"; cell: number; nonce: number }
   /** A letter pressed on a given or hinted cell, which can't change. */
   | { type: "locked"; cell: number; nonce: number }
@@ -34,6 +35,10 @@ export interface GameState {
    *  square it moved to undoes that letter — and so the first tap on that
    *  square doesn't flip direction. Cleared by any other move. */
   advancedFrom: { cell: number; dir: Dir } | null;
+  /** The board as it was before `clearBoard`, while that can still be
+   *  undone. Dropped by the next change to the board, so an undo never
+   *  overwrites newer letters. Not saved. */
+  beforeClear: string | null;
   solved: boolean;
   hints: number;
   /** Placements that created a duplicate in a row/column/box (trends). */
@@ -51,6 +56,9 @@ export type Action =
   | { type: "erase"; here?: boolean }
   /** Remove every letter the player typed; givens and hints stay. */
   | { type: "clearBoard" }
+  | { type: "undoClear" }
+  /** The undo offer timed out. */
+  | { type: "expireUndo" }
   | { type: "move"; dRow: number; dCol: number }
   /** Jump to the other word line (next 1 / previous -1 of the two). */
   | { type: "stepLine"; delta: 1 | -1 }
@@ -165,6 +173,7 @@ export function initialState(puzzle: SixfoldPuzzle): GameState {
     selected: null,
     dir: "across",
     advancedFrom: null,
+    beforeClear: null,
     solved: false,
     hints: 0,
     conflicts: 0,
@@ -292,6 +301,7 @@ function write(state: GameState, cell: number, letter: string): GameState {
   return settle({
     ...state,
     entries,
+    beforeClear: null,
     conflicts: state.conflicts + (repeats ? 1 : 0),
     feedback:
       letter === BLANK
@@ -396,9 +406,22 @@ export function gameReducer(state: GameState, action: Action): GameState {
         ...state,
         entries,
         advancedFrom: null,
+        beforeClear: state.entries,
         feedback: { type: "boardCleared", nonce: nextNonce(state) },
       };
     }
+    case "undoClear": {
+      if (state.beforeClear === null) return state;
+      return {
+        ...state,
+        entries: state.beforeClear,
+        beforeClear: null,
+        advancedFrom: null,
+        feedback: { type: "clearUndone", nonce: nextNonce(state) },
+      };
+    }
+    case "expireUndo":
+      return state.beforeClear === null ? state : { ...state, beforeClear: null };
     case "move": {
       if (state.selected === null) return selectCell(state, 0);
       const r = (Math.floor(state.selected / N) + action.dRow + N) % N;
@@ -432,6 +455,7 @@ export function gameReducer(state: GameState, action: Action): GameState {
           selected,
           hints: state.hints + 1,
           advancedFrom: null,
+          beforeClear: null,
           feedback: { type: "hint", cell, nonce: nextNonce(state) },
         },
         true,
@@ -460,6 +484,7 @@ export function gameReducer(state: GameState, action: Action): GameState {
         conflicts: action.conflicts ?? 0,
         selected: null,
         advancedFrom: null,
+        beforeClear: null,
         feedback: null,
       };
     }
