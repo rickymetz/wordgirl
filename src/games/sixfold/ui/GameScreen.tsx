@@ -1,5 +1,5 @@
 import "@fontsource/rubik-mono-one/latin-400.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -416,6 +416,17 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
               exit={{ opacity: 0 }}
               className="absolute top-0 right-0 flex w-max max-w-full items-center rounded-xl bg-ink pl-4 text-sm font-bold text-surface"
             >
+              {/* The time left, along the top edge. Its own clipping layer,
+                  so the pill's corners round it without cutting off the
+                  Undo button's focus ring. The accent mixed toward the page
+                  color stands off both the pill and the page, where the
+                  page color alone read as a notch cut out of the pill. */}
+              <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+                <span
+                  className="countdown-line absolute inset-x-0 top-0 h-[3px] bg-[color-mix(in_oklab,var(--color-accent)_65%,var(--color-surface))]"
+                  style={{ "--countdown": `${UNDO_MS}ms` } as CSSProperties}
+                />
+              </span>
               Letters cleared
               <button
                 type="button"

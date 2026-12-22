@@ -500,6 +500,21 @@ html[data-low-power] .roundup-rainbow-border::before {
 
 /* Kill springs, morphs, shakes, and pops for motion-sensitive users.
    Inline transition styles need the !important to be overridden. */
+/* A line that drains to the left as an offer runs out; the element sets
+   `--countdown`. !important keeps the real duration under the global
+   reduced-motion rule below: this is progress, not decoration, and an
+   instantly empty line would say the time is already up. */
+@keyframes countdown-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+.countdown-line {
+  transform-origin: left;
+  animation: countdown-drain linear forwards;
+  animation-duration: var(--countdown) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

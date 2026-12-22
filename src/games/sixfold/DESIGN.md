@@ -133,7 +133,8 @@ a player who knows a rare one (DEASIL) never finds a second grid.
   word lines; every placement, erase and hint is narrated.
 - **Clear** (header, beside Hint) removes every typed letter; givens and
   hints stay and the clock runs on. It clears at once, with a
-  5-second Undo over the title (Ctrl/Cmd+Z too); the next letter or hint
+  5-second Undo over the title (Ctrl/Cmd+Z too), its top edge draining
+  as the time runs out; the next letter or hint
   withdraws the undo, so it can never overwrite newer work.
 - **Keys:** the pad borrows 6px of the page gutter each side so all seven
   keys clear 44px from a 375px screen (36-38px at 320px).
