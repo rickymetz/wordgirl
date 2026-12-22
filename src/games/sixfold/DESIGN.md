@@ -131,6 +131,8 @@ a player who knows a rare one (DEASIL) never finds a second grid.
 - **Keyboard / screen readers:** one Tab stop for the grid (roving
   tabindex), arrows move focus with the selection; cell labels name the
   word lines; every placement, erase and hint is narrated.
+- **Clear** (header, beside Hint) removes every typed letter; givens and
+  hints stay and the clock runs on. It asks first, since there is no undo.
 - **Keys:** the pad borrows 6px of the page gutter each side so all seven
   keys clear 44px from a 375px screen (36-38px at 320px).
 - **Cryptic days** carry the longest clues (≤ 38 chars scheduled through

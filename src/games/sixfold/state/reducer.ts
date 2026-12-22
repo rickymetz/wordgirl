@@ -9,6 +9,8 @@ export const BLANK = ".";
 export type Feedback =
   | { type: "placed"; cell: number; letter: string; repeats: boolean; nonce: number }
   | { type: "cleared"; cell: number; nonce: number }
+  /** Every letter the player typed, gone at once. */
+  | { type: "boardCleared"; nonce: number }
   | { type: "hint"; cell: number; nonce: number }
   /** A letter pressed on a given or hinted cell, which can't change. */
   | { type: "locked"; cell: number; nonce: number }
@@ -47,6 +49,8 @@ export type Action =
   | { type: "pressLetter"; letter: string }
   /** Backspace; `here` (the Delete key) only ever clears the selection. */
   | { type: "erase"; here?: boolean }
+  /** Remove every letter the player typed; givens and hints stay. */
+  | { type: "clearBoard" }
   | { type: "move"; dRow: number; dCol: number }
   /** Jump to the other word line (next 1 / previous -1 of the two). */
   | { type: "stepLine"; delta: 1 | -1 }
@@ -170,6 +174,11 @@ export function initialState(puzzle: SixfoldPuzzle): GameState {
 
 export function isLocked(state: Pick<GameState, "puzzle" | "revealed">, cell: number): boolean {
   return state.puzzle.givens.includes(cell) || state.revealed.includes(cell);
+}
+
+/** Whether the player has typed anything that `clearBoard` would remove. */
+export function hasTyped(state: Pick<GameState, "puzzle" | "revealed" | "entries">): boolean {
+  return [...state.entries].some((ch, c) => ch !== BLANK && !isLocked(state, c));
 }
 
 /** The row, column and region cells that share a unit with `cell`. */
@@ -378,6 +387,17 @@ export function gameReducer(state: GameState, action: Action): GameState {
       const from = state.advancedFrom;
       if (from === null) return state;
       return write({ ...state, selected: from.cell, dir: from.dir, advancedFrom: null }, from.cell, BLANK);
+    }
+    case "clearBoard": {
+      if (!hasTyped(state)) return state;
+      // Hint letters stay: they were paid for, and `hints` still counts them.
+      const entries = [...state.entries].map((ch, c) => (isLocked(state, c) ? ch : BLANK)).join("");
+      return {
+        ...state,
+        entries,
+        advancedFrom: null,
+        feedback: { type: "boardCleared", nonce: nextNonce(state) },
+      };
     }
     case "move": {
       if (state.selected === null) return selectCell(state, 0);

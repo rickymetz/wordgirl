@@ -11,6 +11,7 @@ import {
   Grid3x3,
   Lightbulb,
   Puzzle,
+  RotateCcw,
   Rows3,
   SpellCheck,
   TriangleAlert,
@@ -46,6 +47,7 @@ import {
 import {
   BLANK,
   conflictCells,
+  hasTyped,
   isLocked,
   keyUse,
   lineOf,
@@ -138,6 +140,7 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     void isDaySolved(localDateKey()).then(setDailySolved);
   }, [mode.kind]);
   const [hintAskOpen, setHintAskOpen] = useState(false);
+  const [clearAskOpen, setClearAskOpen] = useState(false);
 
   // Only the PLAYER's letters carry the repeat mark: a given is never the
   // mistake, even when it is one half of the clash.
@@ -206,7 +209,7 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   // Physical keyboard. The grid handles its own arrows (focus moves with
   // them); letters and Backspace work from anywhere except another
   // control, which keeps its own keys.
-  const modalOpen = coachOpen || replayOpen || hintAskOpen;
+  const modalOpen = coachOpen || replayOpen || hintAskOpen || clearAskOpen;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -247,6 +250,17 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   // every write, since a tap on a letter key never moves focus.
   const { toast, show } = useToast();
   const [narration, setNarration] = useState("");
+  // Back to the board after a dialog, which hands focus to the button that
+  // opened it, where letters and arrows do nothing. Keyboard only.
+  const refocusBoard = () => {
+    if (!keyboardRef.current) return;
+    // With nothing selected, the grid itself takes focus: focusing a cell
+    // would SELECT it.
+    const target = state.selected === null ? '[role="grid"]' : `[data-cell="${state.selected}"]`;
+    requestAnimationFrame(() =>
+      rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true }),
+    );
+  };
   useEffect(() => {
     const f: Feedback | null = state.feedback;
     if (!f) return;
@@ -259,20 +273,15 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
       case "cleared":
         setNarration(`Cleared ${where(f.cell)}.`);
         break;
+      case "boardCleared":
+        setNarration("Your letters are cleared.");
+        refocusBoard();
+        break;
       case "hint":
         // The toast region already announces it: narrating too said it twice.
         show(`Hint: ${state.entries[f.cell].toUpperCase()} at ${where(f.cell)}`, 1600);
-        // Back to the board: the hint dialog hands focus to the Hint
-        // button, where letters and arrows do nothing. Back to the
-        // player's own square — a hint no longer moves the selection.
-        if (keyboardRef.current) {
-          // Focusing the hinted cell would SELECT it (a locked square);
-          // with nothing selected, the grid itself takes focus.
-          const target = state.selected === null ? '[role="grid"]' : `[data-cell="${state.selected}"]`;
-          requestAnimationFrame(() =>
-            rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true }),
-          );
-        }
+        // To the player's own square — a hint no longer moves the selection.
+        refocusBoard();
         break;
       case "locked":
         show(state.revealed.includes(f.cell) ? "Hint letters can't change" : "Given letters can't change", 1600);
@@ -312,10 +321,15 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
       data-level="sixfold"
       className="mx-auto flex w-full max-w-md grow flex-col px-5 pb-5 [@media(max-height:720px)]:pb-3"
     >
-      <header className="flex items-center justify-between pt-6 pb-2 [@media(max-height:720px)]:pt-3 [@media(max-height:720px)]:pb-1">
+      <header className="@container flex items-center justify-between pt-6 pb-2 [@media(max-height:720px)]:pt-3 [@media(max-height:720px)]:pb-1">
         {mode.kind === "archive" ? (
-          <Link to="/games/sixfold/archive" className="text-sm font-semibold text-ink-soft">
-            ← Archive
+          <Link
+            to="/games/sixfold/archive"
+            className="text-sm font-semibold text-ink-soft @max-[17.1rem]:-m-3.5 @max-[17.1rem]:p-3.5"
+          >
+            {/* Just the arrow where Clear and Hint need the room: a phone
+                at the larger text sizes. */}
+            ← <span className="@max-[17.1rem]:sr-only">Archive</span>
           </Link>
         ) : (
           <HomeLink />
@@ -328,6 +342,24 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
             >
               New daily puzzle
             </Link>
+          )}
+          {/* Beside Hint, not by the keys: it costs the board no height, and
+              a thumb typing letters can't reach it. Goes invisible rather
+              than away, so the first letter doesn't shift the header. */}
+          {!state.solved && !isTutorial && (
+            <button
+              type="button"
+              className={`relative flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-ink-soft touch-manipulation select-none active:scale-95 after:absolute after:inset-x-0 after:-inset-y-2.5 ${
+                hasTyped(state) ? "" : "invisible"
+              }`}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setClearAskOpen(true)}
+            >
+              <RotateCcw aria-hidden className="h-3.5 w-3.5" />
+              {/* Icon only where the header can't hold the word: a 320px
+                  phone at Huge text. */}
+              <span className="@max-[15.25rem]:sr-only">Clear</span>
+            </button>
           )}
           {!state.solved && !isTutorial && (
             <button
@@ -610,6 +642,43 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
               <button
                 type="button"
                 onClick={() => setHintAskOpen(false)}
+                className="rounded-full border border-line py-2.5 font-semibold active:scale-95"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </ModalDialog>
+      )}
+
+      {/* Asks first: there is no undo, and a stray tap would cost the
+          whole solve. */}
+      {clearAskOpen && (
+        <ModalDialog labelledBy="clear-dialog-title" onClose={() => setClearAskOpen(false)} className="text-center">
+          <div>
+            <h2 id="clear-dialog-title" className="text-lg font-bold">
+              Clear your letters?
+            </h2>
+            <p className="mt-2 text-sm text-ink-soft">
+              Every letter you typed is removed.{" "}
+              {state.revealed.length > 0 ? "Given and hint letters stay" : "Given letters stay"}, and
+              the clock keeps going.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => {
+                  setClearAskOpen(false);
+                  dispatch({ type: "clearBoard" });
+                }}
+                className="rounded-full bg-accent py-2.5 font-semibold text-surface active:scale-95"
+              >
+                Clear letters
+              </button>
+              <button
+                type="button"
+                onClick={() => setClearAskOpen(false)}
                 className="rounded-full border border-line py-2.5 font-semibold active:scale-95"
               >
                 Cancel

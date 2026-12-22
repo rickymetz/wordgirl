@@ -45,7 +45,7 @@ export function isPersisted(mode: GameMode): boolean {
 }
 
 /** Actions that change the board itself (not selection or mode). */
-const EDITS: ReadonlySet<Action["type"]> = new Set(["pressLetter", "erase", "revealHint"]);
+const EDITS: ReadonlySet<Action["type"]> = new Set(["pressLetter", "erase", "clearBoard", "revealHint"]);
 
 export function useSixfoldGame(mode: GameMode) {
   // The dateKey is FROZEN per mount (pages key the component by date
