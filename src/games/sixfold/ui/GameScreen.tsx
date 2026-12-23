@@ -1,5 +1,5 @@
 import "@fontsource/rubik-mono-one/latin-400.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -11,6 +11,7 @@ import {
   Grid3x3,
   Lightbulb,
   Puzzle,
+  RotateCcw,
   Rows3,
   SpellCheck,
   TriangleAlert,
@@ -46,6 +47,7 @@ import {
 import {
   BLANK,
   conflictCells,
+  hasTyped,
   isLocked,
   keyUse,
   lineOf,
@@ -61,6 +63,9 @@ import { Board } from "./Board";
 import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
 
 export const GAME_NAME = "Sixfold";
+
+/** How long a cleared board can be brought back. */
+const UNDO_MS = 5000;
 
 /** The streak `DailyOutro` shows — this game's own, read at the finish. */
 const outroStreak = async (today: string) =>
@@ -138,6 +143,13 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     void isDaySolved(localDateKey()).then(setDailySolved);
   }, [mode.kind]);
   const [hintAskOpen, setHintAskOpen] = useState(false);
+  // The clear's undo offer runs out; typing withdraws it sooner.
+  const canUndoClear = state.beforeClear !== null;
+  useEffect(() => {
+    if (!canUndoClear) return;
+    const timer = setTimeout(() => dispatch({ type: "expireUndo" }), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [canUndoClear, dispatch]);
 
   // Only the PLAYER's letters carry the repeat mark: a given is never the
   // mistake, even when it is one half of the clash.
@@ -209,6 +221,11 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   const modalOpen = coachOpen || replayOpen || hintAskOpen;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (canUndoClear && !modalOpen && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        dispatch({ type: "undoClear" });
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"]')) return;
@@ -241,12 +258,23 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalOpen, dispatch]);
+  }, [modalOpen, canUndoClear, dispatch]);
 
   // Feedback: the toast shows what needs eyes; the live region narrates
   // every write, since a tap on a letter key never moves focus.
   const { toast, show } = useToast();
   const [narration, setNarration] = useState("");
+  // Back to the board after a hint, a clear or its undo, which leave focus
+  // on a button (or on one that just went away), where letters and arrows do nothing. Keyboard only.
+  const refocusBoard = () => {
+    if (!keyboardRef.current) return;
+    // With nothing selected, the grid itself takes focus: focusing a cell
+    // would SELECT it.
+    const target = state.selected === null ? '[role="grid"]' : `[data-cell="${state.selected}"]`;
+    requestAnimationFrame(() =>
+      rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true }),
+    );
+  };
   useEffect(() => {
     const f: Feedback | null = state.feedback;
     if (!f) return;
@@ -259,20 +287,19 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
       case "cleared":
         setNarration(`Cleared ${where(f.cell)}.`);
         break;
+      case "boardCleared":
+        setNarration("Your letters are cleared. Undo is above the clue for five seconds.");
+        refocusBoard();
+        break;
+      case "clearUndone":
+        setNarration("Your letters are back.");
+        refocusBoard();
+        break;
       case "hint":
         // The toast region already announces it: narrating too said it twice.
         show(`Hint: ${state.entries[f.cell].toUpperCase()} at ${where(f.cell)}`, 1600);
-        // Back to the board: the hint dialog hands focus to the Hint
-        // button, where letters and arrows do nothing. Back to the
-        // player's own square — a hint no longer moves the selection.
-        if (keyboardRef.current) {
-          // Focusing the hinted cell would SELECT it (a locked square);
-          // with nothing selected, the grid itself takes focus.
-          const target = state.selected === null ? '[role="grid"]' : `[data-cell="${state.selected}"]`;
-          requestAnimationFrame(() =>
-            rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true }),
-          );
-        }
+        // To the player's own square — a hint no longer moves the selection.
+        refocusBoard();
         break;
       case "locked":
         show(state.revealed.includes(f.cell) ? "Hint letters can't change" : "Given letters can't change", 1600);
@@ -312,10 +339,15 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
       data-level="sixfold"
       className="mx-auto flex w-full max-w-md grow flex-col px-5 pb-5 [@media(max-height:720px)]:pb-3"
     >
-      <header className="flex items-center justify-between pt-6 pb-2 [@media(max-height:720px)]:pt-3 [@media(max-height:720px)]:pb-1">
+      <header className="@container flex items-center justify-between pt-6 pb-2 [@media(max-height:720px)]:pt-3 [@media(max-height:720px)]:pb-1">
         {mode.kind === "archive" ? (
-          <Link to="/games/sixfold/archive" className="text-sm font-semibold text-ink-soft">
-            ← Archive
+          <Link
+            to="/games/sixfold/archive"
+            className="text-sm font-semibold text-ink-soft @max-[17.1rem]:-m-3.5 @max-[17.1rem]:p-3.5"
+          >
+            {/* Just the arrow where Clear and Hint need the room: a phone
+                at the larger text sizes. */}
+            ← <span className="@max-[17.1rem]:sr-only">Archive</span>
           </Link>
         ) : (
           <HomeLink />
@@ -328,6 +360,24 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
             >
               New daily puzzle
             </Link>
+          )}
+          {/* Beside Hint, not by the keys: it costs the board no height, and
+              a thumb typing letters can't reach it. Goes invisible rather
+              than away, so the first letter doesn't shift the header. */}
+          {!state.solved && !isTutorial && (
+            <button
+              type="button"
+              className={`relative flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-ink-soft touch-manipulation select-none active:scale-95 after:absolute after:inset-x-0 after:-inset-y-2.5 ${
+                hasTyped(state) ? "" : "invisible"
+              }`}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => dispatch({ type: "clearBoard" })}
+            >
+              <RotateCcw aria-hidden className="h-3.5 w-3.5" />
+              {/* Icon only where the header can't hold the word: a 320px
+                  phone at Huge text. */}
+              <span className="@max-[15.25rem]:sr-only">Clear</span>
+            </button>
           )}
           {!state.solved && !isTutorial && (
             <button
@@ -354,6 +404,42 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
           </button>
         </span>
       </header>
+
+      {/* Over the title, just under Clear: it takes taps, so unlike the
+          feedback toast it must stay off the letter keys. */}
+      <div className="relative z-20 h-0">
+        <AnimatePresence>
+          {canUndoClear && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="absolute top-0 right-0 flex w-max max-w-full items-center rounded-xl bg-ink pl-4 text-sm font-bold text-surface"
+            >
+              {/* The time left, along the top edge. Its own clipping layer,
+                  so the pill's corners round it without cutting off the
+                  Undo button's focus ring. The accent mixed toward the page
+                  color stands off both the pill and the page, where the
+                  page color alone read as a notch cut out of the pill. */}
+              <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+                <span
+                  className="countdown-line absolute inset-x-0 top-0 h-[3px] bg-[color-mix(in_oklab,var(--color-accent)_65%,var(--color-surface))]"
+                  style={{ "--countdown": `${UNDO_MS}ms` } as CSSProperties}
+                />
+              </span>
+              Letters cleared
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => dispatch({ type: "undoClear" })}
+                className="min-h-11 px-4 underline underline-offset-4 touch-manipulation select-none active:scale-95"
+              >
+                Undo
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* The title row gives way first on a short screen: the tutorial
           banner already says where you are, and on the smallest phones a

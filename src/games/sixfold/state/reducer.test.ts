@@ -85,6 +85,66 @@ describe("entry", () => {
   });
 });
 
+describe("clearing the board", () => {
+  it("removes every typed letter, and keeps givens, hints and the selection", () => {
+    const hinted = run([{ type: "revealHint" }]);
+    const [a, b] = blanks.filter((c) => !hinted.revealed.includes(c));
+    const typed = run(
+      [
+        { type: "select", cell: a },
+        { type: "pressLetter", letter: "s" },
+        { type: "select", cell: b },
+        { type: "pressLetter", letter: "e" },
+        { type: "select", cell: a },
+      ],
+      hinted,
+    );
+    expect(typed.entries).not.toBe(hinted.entries);
+    const s = run([{ type: "clearBoard" }], typed);
+    expect(s.entries).toBe(hinted.entries);
+    expect(s.revealed).toEqual(hinted.revealed);
+    expect(s.hints).toBe(1);
+    expect(s.selected).toBe(a);
+    expect(s.advancedFrom).toBeNull();
+    expect(s.feedback).toMatchObject({ type: "boardCleared" });
+  });
+
+  const typedOne = () =>
+    run([
+      { type: "select", cell: FIRST },
+      { type: "pressLetter", letter: "s" },
+    ]);
+
+  it("undo brings the letters back, once", () => {
+    const typed = typedOne();
+    const s = run([{ type: "clearBoard" }, { type: "undoClear" }], typed);
+    expect(s.entries).toBe(typed.entries);
+    expect(s.conflicts).toBe(typed.conflicts);
+    expect(s.feedback).toMatchObject({ type: "clearUndone" });
+    expect(run([{ type: "undoClear" }], s)).toBe(s);
+  });
+
+  it("undo survives moving around, but not a new letter, a hint or the timeout", () => {
+    const cleared = run([{ type: "clearBoard" }], typedOne());
+    expect(run([{ type: "tapCell", cell: blanks[1] }], cleared).beforeClear).not.toBeNull();
+    const changes: Action[] = [
+      { type: "pressLetter", letter: "e" },
+      { type: "revealHint" },
+      { type: "expireUndo" },
+    ];
+    for (const change of changes) {
+      const after = run([change], cleared);
+      expect(after.beforeClear, change.type).toBeNull();
+      expect(run([{ type: "undoClear" }], after)).toBe(after);
+    }
+  });
+
+  it("does nothing when the player has typed nothing", () => {
+    const hinted = run([{ type: "revealHint" }]);
+    expect(run([{ type: "clearBoard" }], hinted)).toBe(hinted);
+  });
+});
+
 describe("repeats", () => {
   it("flags duplicates and counts the placement that made one", () => {
     // Row 1 already holds an E at column 6.
