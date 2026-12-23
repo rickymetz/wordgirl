@@ -251,7 +251,8 @@ export function GameScreen({ mode, onRestartTutorial, onReplay, onNewPuzzle }: P
   const { toast, show } = useToast();
   const [narration, setNarration] = useState("");
   // Back to the board after a hint, a clear or its undo, which leave focus
-  // on a button (or on one that just went away), where letters and arrows do nothing. Keyboard only.
+  // on a button (or on one that just went away), where letters and arrows do
+  // nothing. Keyboard only.
   const refocusBoard = () => {
     if (!keyboardRef.current) return;
     // With nothing selected, the grid itself takes focus: focusing a cell

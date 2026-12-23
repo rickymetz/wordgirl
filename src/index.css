@@ -498,8 +498,6 @@ html[data-low-power] .roundup-rainbow-border::before {
   animation: none;
 }
 
-/* Kill springs, morphs, shakes, and pops for motion-sensitive users.
-   Inline transition styles need the !important to be overridden. */
 /* A line that drains to the left as an offer runs out; the element sets
    `--countdown`. !important keeps the real duration under the global
    reduced-motion rule below: this is progress, not decoration, and an
@@ -515,6 +513,8 @@ html[data-low-power] .roundup-rainbow-border::before {
   animation-duration: var(--countdown) !important;
 }
 
+/* Kill springs, morphs, shakes, and pops for motion-sensitive users.
+   Inline transition styles need the !important to be overridden. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
