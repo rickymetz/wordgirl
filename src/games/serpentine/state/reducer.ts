@@ -16,12 +16,19 @@ export interface GameState {
   cells: Cell[];
   solved: boolean;
   claimed: Set<string>;
+  /** The snake `clearSnake` wiped, so Undo can bring it back. Dropped by
+   *  the next change to the snake, so it never overwrites newer work — but
+   *  not by time: only the toast runs out, the Undo button keeps working.
+   *  Not saved. */
+  beforeClear: Cell[] | null;
 }
 
 export type Action =
   | { type: "tapCell"; row: number; col: number }
   | { type: "undo" }
   | { type: "clearSnake" }
+  /** Bring back what the clear wiped, while `beforeClear` holds it. */
+  | { type: "undoClear" }
   | { type: "hydrate"; cells: Cell[]; solved: boolean };
 
 function buildClaimed(cells: Cell[]): Set<string> {
@@ -58,6 +65,7 @@ export function initialState(
     cells,
     solved: false,
     claimed: buildClaimed(cells),
+    beforeClear: null,
   };
 }
 
@@ -66,9 +74,14 @@ export function gameReducer(state: GameState, action: Action): GameState {
     case "tapCell":
       return handleTapCell(state, { row: action.row, col: action.col });
     case "undo":
-      return handleUndo(state);
+      // The last move was a clear, so that is what Undo takes back.
+      // Only this action: tapping the given letter also steps back, but
+      // isn't asking for the snake.
+      return state.beforeClear ? handleUndoClear(state) : handleUndo(state);
     case "clearSnake":
       return handleClearSnake(state);
+    case "undoClear":
+      return handleUndoClear(state);
     case "hydrate":
       return handleHydrate(state, action);
     default:
@@ -147,8 +160,20 @@ function handleUndo(state: GameState): GameState {
 }
 
 function handleClearSnake(state: GameState): GameState {
-  if (state.solved) return state;
-  return applyPathUpdate(state, startCells(state.puzzle));
+  // Nothing to clear: leave any live undo offer alone.
+  if (state.solved || isStartState(state)) return state;
+  return {
+    ...applyPathUpdate(state, startCells(state.puzzle)),
+    // A fresh array per clear: the screen tells one clear from the next by
+    // identity, and an undone clear hands its array back to `cells`.
+    beforeClear: [...state.cells],
+  };
+}
+
+function handleUndoClear(state: GameState): GameState {
+  return state.beforeClear === null
+    ? state
+    : applyPathUpdate(state, state.beforeClear);
 }
 
 /**
@@ -176,6 +201,7 @@ function handleHydrate(
     cells,
     solved,
     claimed: buildClaimed(cells),
+    beforeClear: null,
   };
 }
 
@@ -186,5 +212,6 @@ function applyPathUpdate(state: GameState, newCells: Cell[]): GameState {
     cells: newCells,
     solved,
     claimed: buildClaimed(newCells),
+    beforeClear: null,
   };
 }

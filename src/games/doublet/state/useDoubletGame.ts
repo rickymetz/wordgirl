@@ -85,7 +85,7 @@ export function useDoubletGame(mode: GameMode) {
 
   // The player's actions start the clock and stamp its solve time at
   // the input itself; the internal hydrate dispatch bypasses the wrapper.
-  const playerDispatch = useClockedDispatch(dispatch, clock.input);
+  const playerDispatch = useClockedDispatch(dispatch, clock.input, ["hydrate", "expireUndo"]);
 
   const persistNow = (s: GameState) => {
     if (!persisted || !hydratedRef.current || abandonedRef.current) return;

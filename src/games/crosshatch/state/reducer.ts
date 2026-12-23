@@ -25,6 +25,9 @@ export interface GameState {
   /** Player-typed letters, cell key -> letter. Given cells never appear. */
   grid: Record<string, string>;
   cursor: Cursor | null;
+  /** What `clearEntry` wiped, while that can still be undone. Dropped by
+   *  the next letter, so an undo never overwrites newer ones. Not saved. */
+  beforeClear: Pick<GameState, "grid" | "cursor"> | null;
   /** Distinct words banked so far, in the order they were found. */
   found: string[];
   /**
@@ -51,6 +54,10 @@ export type GameAction =
   | { type: "typeLetter"; letter: string }
   | { type: "backspace" }
   | { type: "clearEntry" }
+  /** Bring back what the clear wiped, while `beforeClear` holds it. */
+  | { type: "undoClear" }
+  /** The undo offer timed out. */
+  | { type: "expireUndo" }
   | { type: "submit" }
   | { type: "revealHint"; letterIndex: number; word?: string }
   /** Hold-to-finish: end the board once list + bonus finds cover it. */
@@ -70,6 +77,7 @@ export function initialState(puzzle: CrosshatchPuzzle): GameState {
     puzzle,
     grid: {},
     cursor: firstEditableCursor(puzzle),
+    beforeClear: null,
     found: [],
     bonus: [],
     revealed: {},
@@ -263,6 +271,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...state,
         grid,
+        beforeClear: null,
         cursor: { row: after.row, col: after.col, dir: slot.dir },
       };
     }
@@ -298,8 +307,22 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...state,
         grid: {},
         cursor: firstEditableCursor(state.puzzle),
+        // An empty grid has nothing to bring back, and must not replace a
+        // live offer with one.
+        beforeClear:
+          Object.keys(state.grid).length > 0
+            ? { grid: state.grid, cursor: state.cursor }
+            : state.beforeClear,
       };
     }
+
+    case "undoClear": {
+      if (state.beforeClear === null) return state;
+      return { ...state, ...state.beforeClear, beforeClear: null };
+    }
+
+    case "expireUndo":
+      return state.beforeClear === null ? state : { ...state, beforeClear: null };
 
     case "submit": {
       const nonce = (state.lastResult?.nonce ?? 0) + 1;
@@ -408,6 +431,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         found: action.found,
         bonus: action.bonus ?? [],
         grid: action.grid,
+        beforeClear: null,
         revealed: action.revealed,
         // A save solved by hold-to-finish says so itself; only the whole
         // list solves a board that was saved unsolved.

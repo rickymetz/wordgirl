@@ -156,7 +156,7 @@ export function useCrosshatchGame(mode: GameMode) {
 
   // The player's actions start the clock and stamp its solve time at
   // the input itself; the internal hydrate dispatch bypasses the wrapper.
-  const playerDispatch = useClockedDispatch(dispatch, clock.input);
+  const playerDispatch = useClockedDispatch(dispatch, clock.input, ["hydrate", "expireUndo"]);
 
   // Hydrate from storage once. StrictMode-safe: no run-once ref — the
   // first (cancelled) run applies nothing, the second completes.

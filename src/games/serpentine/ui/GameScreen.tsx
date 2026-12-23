@@ -37,6 +37,7 @@ import { wordStartIndices } from "../engine/phrase";
 import { TutorialPrompt } from "../../../components/TutorialPrompt";
 import { TutorialBanner } from "../../../components/game/TutorialBanner";
 import { TutorialDone } from "../../../components/game/TutorialDone";
+import { UndoToast } from "../../../components/game/UndoToast";
 import { tutorialStepIndex } from "../engine/tutorial";
 import { TUTORIAL_RECAP, TUTORIAL_STEPS } from "./tutorialSteps";
 
@@ -115,6 +116,9 @@ export function GameScreen({
   const backtrackPaidFor = useRef<string | null>(null);
 
   const { toast, show } = useToast();
+  // The clear whose toast has run out. Only the toast: the Undo button
+  // under the board still takes that clear back.
+  const [expiredClear, setExpiredClear] = useState<typeof state.beforeClear>(null);
 
   // The letters the puzzle gives: the first letter of every word.
   const givenIndices = useMemo(
@@ -293,6 +297,14 @@ export function GameScreen({
           </button>
         </span>
       </header>
+
+      <UndoToast
+        active={state.beforeClear !== null && state.beforeClear !== expiredClear}
+        label="Snake cleared"
+        restored="Your snake is back."
+        onUndo={() => dispatch({ type: "undoClear" })}
+        onExpire={() => setExpiredClear(state.beforeClear)}
+      />
 
       {/* Title + status */}
       {/* flex-wrap: at 320px with Huge text the mode label ("practice",
