@@ -69,6 +69,17 @@ export function unsolvedWords(state: GameState): string[] {
 }
 
 /**
+ * The words a skip left behind, in puzzle order: empty unless the level
+ * was skipped, because an open level's unfound words are still secret.
+ */
+export function skippedWords(state: GameState, levelIndex: number): string[] {
+  if (!state.skippedLevels.includes(levelIndex)) return [];
+  return state.puzzle.levels[levelIndex].words.filter(
+    (w) => !state.found.includes(w),
+  );
+}
+
+/**
  * The word hints act on: the first unsolved word. (Fully revealed words
  * auto-submit, so every unsolved word has hidden letters left.)
  */
@@ -225,7 +236,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const isLast = state.levelIndex === state.puzzle.levels.length - 1;
       return {
         ...state,
-        levelIndex: state.levelIndex + 1,
+        // The last level has no next one: stay on it, as solving it does.
+        levelIndex: isLast ? state.levelIndex : state.levelIndex + 1,
         skippedLevels: [...state.skippedLevels, state.levelIndex],
         phase: isLast ? "done" : "playing",
         current: "",
