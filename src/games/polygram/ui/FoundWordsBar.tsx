@@ -209,7 +209,7 @@ export function FoundWordsBar({
                     })}
                   </div>
                   {skipped.length > 0 && (
-                    <div className="mt-2">
+                    <div className="mt-2 ml-4">
                       <span className="mb-1 block text-xs font-semibold tracking-widest text-ink-soft uppercase">
                         {skipped.length} skipped
                       </span>
