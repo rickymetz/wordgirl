@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CornerDownRight } from "lucide-react";
 import { hintTarget, skippedWords, type GameState } from "../state/reducer";
 import { POLYGON_NAMES } from "./polygonPath";
 
@@ -209,7 +209,12 @@ export function FoundWordsBar({
                     })}
                   </div>
                   {skipped.length > 0 && (
-                    <div className="mt-2 ml-4">
+                    <div className="relative mt-2 pl-5">
+                      {/* Sits in the indent, in the level's own color. */}
+                      <CornerDownRight
+                        aria-hidden
+                        className="absolute top-0 left-0 h-3.5 w-3.5 text-accent"
+                      />
                       <span className="mb-1 block text-xs font-semibold tracking-widest text-ink-soft uppercase">
                         {skipped.length} skipped
                       </span>
