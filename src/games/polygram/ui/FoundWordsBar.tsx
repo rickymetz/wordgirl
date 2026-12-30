@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown } from "lucide-react";
-import { hintTarget, type GameState } from "../state/reducer";
+import { ChevronDown, CornerDownRight } from "lucide-react";
+import { hintTarget, skippedWords, type GameState } from "../state/reducer";
 import { POLYGON_NAMES } from "./polygonPath";
 
 /**
@@ -11,6 +11,9 @@ import { POLYGON_NAMES } from "./polygonPath";
  * blank slots for the unfound ones INTERLEAVED in place — where a blank
  * falls in the ordering is itself a gentle hint. Hint-revealed letters
  * render in the level color, permanently marking hint-assisted words.
+ * A skipped level has nothing left to guess, so the words left behind are
+ * spelled out in their own "skipped" group (Crosshatch's "missed" idiom):
+ * a group, not just a lighter grey, so it never rests on color alone.
  */
 export function FoundWordsBar({
   state,
@@ -99,13 +102,20 @@ export function FoundWordsBar({
               const bonusCount = lvl.bonusWords.filter((w) =>
                 state.found.includes(w),
               ).length;
-              const isCurrent = lvl.size === state.puzzle.levels[state.levelIndex].size;
+              const levelIndex = state.puzzle.levels.indexOf(lvl);
+              const skipped = skippedWords(state, levelIndex);
+              // Still being played: a skipped last level stays the
+              // current one once the day is done, with no hints to give.
+              const isCurrent =
+                levelIndex === state.levelIndex && state.phase !== "done";
               // Alphabetical order with blanks in place: where a blank
               // falls between found words is itself a hint. Bonus finds
               // join the SAME run — one ABC sequence to read, not a
               // required list with a tail of stars.
               const entries = [
-                ...lvl.words.map((word) => ({ word, bonus: false })),
+                ...lvl.words
+                  .filter((w) => !skipped.includes(w))
+                  .map((word) => ({ word, bonus: false })),
                 ...lvl.bonusWords
                   .filter((w) => state.found.includes(w))
                   .map((word) => ({ word, bonus: true })),
@@ -198,6 +208,40 @@ export function FoundWordsBar({
                       );
                     })}
                   </div>
+                  {skipped.length > 0 && (
+                    <div className="relative mt-2 pl-5">
+                      {/* Sits in the indent, in the level's own color. */}
+                      <CornerDownRight
+                        aria-hidden
+                        className="absolute top-0 left-0 h-3.5 w-3.5 text-accent"
+                      />
+                      <span className="mb-1 block text-xs font-semibold tracking-widest text-ink-soft uppercase">
+                        {skipped.length} skipped
+                      </span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                        {skipped.map((word) => (
+                          <span
+                            key={word}
+                            className="font-game text-xs text-ink-soft uppercase"
+                          >
+                            {[...word].map((letter, i) => (
+                              // A hinted letter keeps its level color here too.
+                              <span
+                                key={i}
+                                className={
+                                  state.revealed[word]?.includes(i)
+                                    ? "text-accent"
+                                    : undefined
+                                }
+                              >
+                                {letter}
+                              </span>
+                            ))}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

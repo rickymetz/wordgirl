@@ -5,6 +5,7 @@ import {
   gameReducer,
   hintTarget,
   initialState,
+  skippedWords,
   unsolvedWords,
   type GameAction,
   type GameState,
@@ -210,6 +211,36 @@ describe("gameReducer", () => {
     expect(s.levelIndex).toBe(1);
     expect(s.phase).toBe("playing");
     expect(s.skippedLevels).toEqual([0]);
+  });
+
+  it("skippedWords names a skipped level's unfound words, and only then", () => {
+    let s = play(
+      initialState(puzzle),
+      ...type("bad"),
+      { type: "submit" },
+      ...type("abb"),
+      { type: "submit" },
+    );
+    // Still open: the words are secret.
+    expect(skippedWords(s, 0)).toEqual([]);
+    s = gameReducer(s, { type: "skipLevel" });
+    expect(skippedWords(s, 0)).toEqual(["dab"]);
+    expect(skippedWords(s, 1)).toEqual([]);
+  });
+
+  it("skipping the last level finishes the day on that level", () => {
+    const last: Puzzle = { ...puzzle, levels: puzzle.levels.slice(0, 1) };
+    const s = play(
+      initialState(last),
+      ...type("bad"),
+      { type: "submit" },
+      ...type("abb"),
+      { type: "submit" },
+      { type: "skipLevel" },
+    );
+    expect(s.phase).toBe("done");
+    expect(s.levelIndex).toBe(0);
+    expect(skippedWords(s, 0)).toEqual(["dab"]);
   });
 
   it("hydrate respects skipped levels", () => {
